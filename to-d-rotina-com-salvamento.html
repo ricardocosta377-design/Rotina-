@@ -1,0 +1,335 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TO'D'Rotina</title>
+
+<style>
+body{
+font-family:Arial;
+margin:0;
+background:#f4f4f4;
+text-align:center;
+}
+
+header{
+background:#4CAF50;
+color:white;
+padding:18px;
+font-size:30px;
+}
+
+#tabs{
+display:flex;
+flex-wrap:wrap;
+justify-content:center;
+background:white;
+box-shadow:0 2px 5px rgba(0,0,0,0.2);
+}
+
+.tab{
+padding:12px 18px;
+cursor:pointer;
+font-size:18px;
+}
+
+.tab.active{
+background:#4CAF50;
+color:white;
+border-radius:10px;
+}
+
+#toolbar{
+padding:10px;
+}
+
+button{
+font-size:18px;
+padding:10px;
+margin:5px;
+border-radius:10px;
+border:none;
+cursor:pointer;
+}
+
+.grid{
+display:grid;
+gap:10px;
+padding:20px;
+justify-content:center;
+}
+
+.cell{
+background:white;
+border-radius:15px;
+box-shadow:0 3px 6px rgba(0,0,0,0.2);
+display:flex;
+flex-direction:column;
+align-items:center;
+justify-content:center;
+position:relative;
+overflow:hidden;
+}
+
+.cell img{
+max-width:90%;
+max-height:70%;
+}
+
+.text-input{
+width:90%;
+font-size:16px;
+text-align:center;
+border:none;
+}
+
+.upload{
+position:absolute;
+bottom:4px;
+right:4px;
+}
+
+.completed{
+background:#b8f5b8;
+}
+
+.config{
+margin-top:10px;
+font-size:16px;
+}
+</style>
+</head>
+
+<body>
+
+<header>TO'D'Rotina</header>
+
+<div id="tabs">
+<div class="tab active" onclick="openTab('sala',this)">🏠 Sala</div>
+<div class="tab" onclick="openTab('cozinha',this)">🍽 Cozinha</div>
+<div class="tab" onclick="openTab('quarto',this)">🛏 Quarto</div>
+<div class="tab" onclick="openTab('banheiro',this)">🚿 Banheiro</div>
+<div class="tab" onclick="openTab('servico',this)">🧺 Área de serviço</div>
+<div class="tab" onclick="openTab('patio',this)">🌳 Pátio</div>
+<div class="tab" onclick="openTab('clinica',this)">🏥 Clínica</div>
+</div>
+
+<div id="toolbar">
+
+<button id="lockBtn">🔓 Modo Terapeuta</button>
+<button onclick="fullscreen()">📺 Tela Cheia</button>
+
+<div class="config">
+Linhas:
+<input type="number" id="rows" value="3" min="1" max="100">
+
+Colunas:
+<input type="number" id="cols" value="4" min="1" max="100">
+
+<button onclick="applyGrid()">Aplicar Grade</button>
+</div>
+
+</div>
+
+<div id="content"></div>
+
+<script>
+
+let locked=false
+let ambienteAtual="sala"
+
+function getStorageKey(){
+return "rotina_"+ambienteAtual
+}
+
+function loadData(){
+let data=localStorage.getItem(getStorageKey())
+if(data) return JSON.parse(data)
+return null
+}
+
+function saveData(data){
+localStorage.setItem(getStorageKey(),JSON.stringify(data))
+}
+
+function openTab(nome,elemento){
+
+ambienteAtual=nome
+
+document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"))
+elemento.classList.add("active")
+
+const saved=loadData()
+
+if(saved){
+document.getElementById("rows").value=saved.rows
+document.getElementById("cols").value=saved.cols
+}
+
+renderGrid()
+
+}
+
+function applyGrid(){
+
+const rows=parseInt(document.getElementById("rows").value)
+const cols=parseInt(document.getElementById("cols").value)
+
+const data={
+rows:rows,
+cols:cols,
+cells:[]
+}
+
+saveData(data)
+renderGrid()
+
+}
+
+function renderGrid(){
+
+const rows=parseInt(document.getElementById("rows").value)
+const cols=parseInt(document.getElementById("cols").value)
+
+let data=loadData()
+
+if(!data){
+data={rows:rows,cols:cols,cells:[]}
+saveData(data)
+}
+
+const total=data.rows*data.cols
+
+const content=document.getElementById("content")
+content.innerHTML=""
+
+const grid=document.createElement("div")
+grid.className="grid"
+
+let size=170
+if(data.cols>10) size=120
+if(data.cols>20) size=90
+if(data.cols>40) size=60
+if(data.cols>70) size=40
+
+grid.style.gridTemplateColumns=`repeat(${data.cols},${size}px)`
+
+for(let i=0;i<total;i++){
+
+const savedCell=data.cells[i] || {}
+
+const cell=document.createElement("div")
+cell.className="cell"
+cell.style.width=size+"px"
+cell.style.height=size+"px"
+
+const input=document.createElement("input")
+input.className="text-input"
+input.value=savedCell.text || "atividade"
+
+cell.dataset.text=input.value
+
+input.oninput=(e)=>{
+
+cell.dataset.text=e.target.value
+data.cells[i]={...data.cells[i],text:e.target.value}
+saveData(data)
+
+}
+
+cell.appendChild(input)
+
+if(savedCell.img){
+
+const img=document.createElement("img")
+img.src=savedCell.img
+cell.prepend(img)
+
+}
+
+const upload=document.createElement("button")
+upload.innerText="📷"
+upload.className="upload"
+
+upload.onclick=(e)=>{
+
+e.stopPropagation()
+if(locked)return
+
+const file=document.createElement("input")
+file.type="file"
+
+file.onchange=(event)=>{
+
+const reader=new FileReader()
+
+reader.onload=(ev)=>{
+
+let img=cell.querySelector("img")
+
+if(!img){
+img=document.createElement("img")
+cell.prepend(img)
+}
+
+img.src=ev.target.result
+
+data.cells[i]={...data.cells[i],img:ev.target.result}
+saveData(data)
+
+}
+
+reader.readAsDataURL(event.target.files[0])
+
+}
+
+file.click()
+
+}
+
+cell.appendChild(upload)
+
+cell.onclick=(e)=>{
+
+if(e.target===input)return
+
+const msg=new SpeechSynthesisUtterance(cell.dataset.text)
+speechSynthesis.speak(msg)
+
+cell.classList.toggle("completed")
+
+}
+
+grid.appendChild(cell)
+
+}
+
+content.appendChild(grid)
+
+}
+
+document.getElementById("lockBtn").onclick=()=>{
+
+locked=!locked
+
+document.getElementById("lockBtn").innerText=
+locked?"🔒 Modo Criança":"🔓 Modo Terapeuta"
+
+document.querySelectorAll(".text-input").forEach(i=>{
+i.disabled=locked
+})
+
+}
+
+function fullscreen(){
+document.documentElement.requestFullscreen()
+}
+
+renderGrid()
+
+</script>
+
+</body>
+</html>
